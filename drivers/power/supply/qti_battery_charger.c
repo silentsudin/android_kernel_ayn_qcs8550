@@ -1958,7 +1958,7 @@ static ssize_t charging_enabled_store(struct class *c,
 	struct battery_chg_dev *bcdev = container_of(c, struct battery_chg_dev,
 						battery_class);
 	int rc;
-	bool val;
+	bool val, prev_restrict_chg_en;
 
 	if (kstrtobool(buf, &val))
 		return -EINVAL;
@@ -1967,13 +1967,18 @@ static ssize_t charging_enabled_store(struct class *c,
 		/*
 		 * Enable charging, i.e. set the restricted current back to
 		 * the thermal limit and unset the restriction boolean flag.
+		 * Unset the flag first, or the current is still clamped to
+		 * the restricted one (zero) and charging doesn't resume.
 		 */
+		prev_restrict_chg_en = bcdev->restrict_chg_en;
+		bcdev->restrict_chg_en = 0;
 		rc = __battery_psy_set_charge_current(bcdev,
 				bcdev->thermal_fcc_ua);
-		if (rc < 0)
+		if (rc < 0) {
+			bcdev->restrict_chg_en = prev_restrict_chg_en;
 			return rc;
+		}
 		bcdev->restrict_fcc_ua = bcdev->thermal_fcc_ua;
-		bcdev->restrict_chg_en = 0;
 	} else {
 		/*
 		 * Disable charging, i.e. set the restricted current to zero
